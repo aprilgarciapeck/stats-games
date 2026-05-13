@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Null Hypothesis Decision Game</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 24px 16px;
+    background: #f7f7f5;
+    color: #1a1a1a;
+    line-height: 1.5;
+  }
+  .container {
+    max-width: 600px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: 500;
+    margin: 0 0 6px;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: #666;
+    margin: 0 0 20px;
+  }
+  .stats {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background: #ffffff;
+    border: 0.5px solid rgba(0,0,0,0.12);
+    border-radius: 8px;
+    margin-bottom: 16px;
+  }
+  .stats-group {
+    display: flex;
+    gap: 24px;
+  }
+  .stat-label {
+    font-size: 11px;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .stat-value {
+    font-size: 20px;
+    font-weight: 500;
+    margin-top: 2px;
+  }
+  .reset-btn {
+    background: transparent;
+    border: 0.5px solid rgba(0,0,0,0.25);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    font-family: inherit;
+    color: #333;
+  }
+  .reset-btn:hover {
+    background: #f0f0ee;
+  }
+  .play-area {
+    background: #ffffff;
+    border: 0.5px solid rgba(0,0,0,0.12);
+    border-radius: 12px;
+    padding: 28px 20px;
+    min-height: 280px;
+    text-align: center;
+  }
+  .prompt {
+    font-size: 14px;
+    color: #666;
+    margin: 0 0 16px;
+  }
+  .values {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 28px;
+    margin: 24px 0 28px;
+    flex-wrap: wrap;
+  }
+  .value-block {
+    text-align: center;
+  }
+  .value-label {
+    font-size: 13px;
+    color: #666;
+    margin-bottom: 4px;
+  }
+  .value-number {
+    font-size: 36px;
+    font-weight: 500;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    line-height: 1;
+  }
+  .vs {
+    font-size: 24px;
+    color: #aaa;
+  }
+  .actions {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .action-btn {
+    background: #ffffff;
+    border: 0.5px solid rgba(0,0,0,0.3);
+    border-radius: 8px;
+    padding: 12px 20px;
+    font-size: 15px;
+    cursor: pointer;
+    font-family: inherit;
+    color: #1a1a1a;
+    transition: background 0.15s, transform 0.05s;
+    min-width: 160px;
+  }
+  .action-btn:hover {
+    background: #f0f0ee;
+  }
+  .action-btn:active {
+    transform: scale(0.98);
+  }
+  .action-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .feedback {
+    margin-top: 14px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    min-height: 20px;
+    display: none;
+  }
+  .feedback.correct {
+    background: #e8f3ec;
+    color: #1d5d34;
+  }
+  .feedback.incorrect {
+    background: #fbecec;
+    color: #8a2424;
+  }
+  .feedback strong {
+    font-weight: 500;
+  }
+  @media (max-width: 480px) {
+    .value-number { font-size: 28px; }
+    .values { gap: 16px; }
+    .action-btn { min-width: 140px; padding: 10px 14px; font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Null hypothesis decision game</h1>
+  <p class="subtitle">Compare the p-value to alpha and make your call.</p>
+
+  <div class="stats">
+    <div class="stats-group">
+      <div>
+        <div class="stat-label">Score</div>
+        <div class="stat-value" id="score">0</div>
+      </div>
+      <div>
+        <div class="stat-label">Streak</div>
+        <div class="stat-value" id="streak">0</div>
+      </div>
+      <div>
+        <div class="stat-label">Accuracy</div>
+        <div class="stat-value" id="acc">&mdash;</div>
+      </div>
+    </div>
+    <button class="reset-btn" id="reset-btn" type="button">Reset</button>
+  </div>
+
+  <div class="play-area" id="play-area"></div>
+
+  <div class="feedback" id="feedback"></div>
+</div>
+
+<script>
+(function() {
+  var state = {
+    score: 0,
+    streak: 0,
+    correct: 0,
+    total: 0,
+    current: null,
+    locked: false
+  };
+
+  var alphas = [0.05, 0.01];
+
+  function randBetween(a, b, decimals) {
+    var v = a + Math.random() * (b - a);
+    return parseFloat(v.toFixed(decimals));
+  }
+
+  function generateProblem() {
+    var alpha = alphas[Math.floor(Math.random() * alphas.length)];
+    var nearMiss = Math.random() < 0.4;
+    var p;
+
+    if (nearMiss) {
+      // Near-miss: within 0.015 of alpha but never exactly equal
+      var delta = randBetween(0.002, 0.015, 3);
+      p = Math.random() < 0.5 ? alpha - delta : alpha + delta;
+    } else {
+      p = randBetween(0.001, 0.5, 3);
+    }
+
+    p = parseFloat(p.toFixed(3));
+
+    // Guarantee p never equals alpha
+    if (p === alpha) {
+      p = parseFloat((p + 0.001).toFixed(3));
+    }
+    // Clamp to valid range
+    if (p <= 0) p = 0.001;
+    if (p >= 1) p = 0.999;
+
+    return { alpha: alpha, p: p };
+  }
+
+  function updateStats() {
+    document.getElementById('score').textContent = state.score;
+    document.getElementById('streak').textContent = state.streak;
+    var accEl = document.getElementById('acc');
+    if (state.total === 0) {
+      accEl.innerHTML = '&mdash;';
+    } else {
+      accEl.textContent = Math.round((state.correct / state.total) * 100) + '%';
+    }
+  }
+
+  function showFeedback(correct, message) {
+    var fb = document.getElementById('feedback');
+    fb.style.display = 'block';
+    fb.innerHTML = message;
+    fb.className = 'feedback ' + (correct ? 'correct' : 'incorrect');
+  }
+
+  function clearFeedback() {
+    var fb = document.getElementById('feedback');
+    fb.style.display = 'none';
+    fb.className = 'feedback';
+  }
+
+  function recordAnswer(correct) {
+    state.total++;
+    if (correct) {
+      state.correct++;
+      state.score += 10 + state.streak * 2;
+      state.streak++;
+    } else {
+      state.streak = 0;
+    }
+    updateStats();
+  }
+
+  function renderProblem() {
+    clearFeedback();
+    state.locked = false;
+    var prob = generateProblem();
+    state.current = prob;
+    var area = document.getElementById('play-area');
+    area.innerHTML =
+      '<div class="prompt">Given these values, what is your decision?</div>' +
+      '<div class="values">' +
+        '<div class="value-block">' +
+          '<div class="value-label">p-value</div>' +
+          '<div class="value-number">' + prob.p.toFixed(3) + '</div>' +
+        '</div>' +
+        '<div class="vs">vs</div>' +
+        '<div class="value-block">' +
+          '<div class="value-label">alpha (\u03b1)</div>' +
+          '<div class="value-number">' + prob.alpha.toFixed(2) + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="actions">' +
+        '<button class="action-btn" id="btn-reject" type="button">Reject H\u2080</button>' +
+        '<button class="action-btn" id="btn-fail" type="button">Fail to reject H\u2080</button>' +
+      '</div>';
+
+    document.getElementById('btn-reject').onclick = function() { answer(true); };
+    document.getElementById('btn-fail').onclick = function() { answer(false); };
+  }
+
+  function answer(userRejected) {
+    if (state.locked) return;
+    state.locked = true;
+
+    var prob = state.current;
+    var shouldReject = prob.p < prob.alpha;
+    var correct = userRejected === shouldReject;
+    var comparator = shouldReject ? ' < ' : ' > ';
+    var verdict = shouldReject ? 'reject' : 'fail to reject';
+
+    var msg;
+    if (correct) {
+      msg = '<strong>Correct.</strong> ' + prob.p.toFixed(3) + comparator + prob.alpha.toFixed(2) +
+            ', so we ' + verdict + ' H\u2080.';
+    } else {
+      msg = '<strong>Not quite.</strong> ' + prob.p.toFixed(3) + comparator + prob.alpha.toFixed(2) +
+            ', so the correct call is to ' + verdict + ' H\u2080.';
+    }
+
+    document.getElementById('btn-reject').disabled = true;
+    document.getElementById('btn-fail').disabled = true;
+
+    recordAnswer(correct);
+    showFeedback(correct, msg);
+    setTimeout(renderProblem, 1900);
+  }
+
+  document.getElementById('reset-btn').onclick = function() {
+    state.score = 0;
+    state.streak = 0;
+    state.correct = 0;
+    state.total = 0;
+    updateStats();
+    clearFeedback();
+    renderProblem();
+  };
+
+  renderProblem();
+})();
+</script>
+</body>
+</html>
